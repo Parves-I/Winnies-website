@@ -1,6 +1,6 @@
-// Stores one licence document (PDF, JPG or PNG, up to 4 MB) in the private Blob store.
+// Stores one licence document (PDF, JPG or PNG, up to 4 MB) in the MySQL files table.
 import crypto from 'node:crypto';
-import { put } from '@vercel/blob';
+import { putFile } from '../lib/files.js';
 import wrap from '../lib/wrap.js';
 import { requireUser, sameOrigin } from '../lib/auth.js';
 
@@ -26,7 +26,7 @@ async function handler(req, res) {
   const t = TYPES.find(([, , ok]) => ok(buf));
   if (!t) return res.status(415).json({ error: 'Upload a PDF, JPG or PNG file.' });
   const key = `docs/${Date.now().toString(36)}-${crypto.randomBytes(6).toString('hex')}.${t[0]}`;
-  await put('winnies/' + key, buf, { access: 'private', contentType: t[1], addRandomSuffix: false });
+  await putFile(key, buf, t[1]);
   res.json({ key, size: buf.length, type: t[1] });
 }
 export default wrap(handler);

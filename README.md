@@ -42,7 +42,30 @@ python3 src/build.py
 
 This rewrites `dist/claude.html` and the files in `server/public/`.
 
+## Running locally (Node.js + MySQL)
+
+The server in `server/` runs on Express and stores everything in MySQL (`docs` table for all lists, `coll_meta` for change tracking, `files` for licence uploads). Tables are created on start.
+
+```bash
+mysql -uroot -p -e "CREATE DATABASE winnies CHARACTER SET utf8mb4"
+mysql -uroot -p --default-character-set=utf8mb4 winnies < server/db/winnies-data.sql
+cd server
+cp .env.example .env   # fill in DB_PASSWORD, SESSION_SECRET, ADMIN_PASSWORD; COOKIE_SECURE=false for http://localhost
+npm install
+npm start              # http://localhost:3000
+```
+
+Sign in with `ADMIN_ID` / `ADMIN_PASSWORD` from `.env` the first time; after that the admin is stored hashed in MySQL.
+
 ## Configuration (server)
+
+| Variable | Purpose |
+|---|---|
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | MySQL connection. |
+| `PORT` | HTTP port (default 3000). |
+| `COOKIE_SECURE` | `false` only for local http testing. |
+
+The older Vercel settings follow.
 
 Set these environment variables on the host. They are never stored in this repository.
 

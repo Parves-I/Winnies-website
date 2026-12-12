@@ -1,5 +1,5 @@
 // GET: opens a stored licence document for any signed-in user. POST {key}: deletes it (admin/editor).
-import { get, del } from '@vercel/blob';
+import { getFile, delFile } from '../lib/files.js';
 import wrap from '../lib/wrap.js';
 import { requireUser, sameOrigin } from '../lib/auth.js';
 
@@ -12,15 +12,15 @@ async function handler(req, res) {
     const u = await requireUser(req, res, ['admin', 'editor']); if (!u) return;
     const key = String((req.body || {}).key || '');
     if (!KEY.test(key)) return res.status(400).json({ error: 'Unknown file.' });
-    await del('winnies/' + key).catch(() => {});
+    await delFile(key).catch(() => {});
     return res.json({ ok: true });
   }
   const u = await requireUser(req, res); if (!u) return;
   const key = String(req.query.key || '');
   if (!KEY.test(key)) return res.status(400).json({ error: 'Unknown file.' });
-  const r = await get('winnies/' + key, { access: 'private', useCache: false }).catch(() => null);
-  if (!r || r.statusCode !== 200) return res.status(404).json({ error: 'That file is no longer stored.' });
-  const buf = Buffer.from(await new Response(r.stream).arrayBuffer());
+  const r = await getFile(key).catch(() => null);
+  if (!r) return res.status(404).json({ error: 'That file is no longer stored.' });
+  const buf = Buffer.from(r.data);
   const ext = key.split('.').pop(), name = String(req.query.name || 'document').replace(/[^\w .()-]+/g, '').slice(0, 80) || 'document';
   res.setHeader('Content-Type', TYPE[ext]);
   res.setHeader('Content-Disposition', `${req.query.dl ? 'attachment' : 'inline'}; filename="${name}.${ext}"`);

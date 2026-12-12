@@ -9,6 +9,8 @@ const SECRET = () => {
 const b64 = b => Buffer.from(b).toString('base64url');
 const COOKIE = 'wk_session';
 const DAYS = 7;
+// Secure cookies need HTTPS. Set COOKIE_SECURE=false only for local http:// testing.
+const SECURE = process.env.COOKIE_SECURE === 'false' ? '' : ' Secure;';
 
 export function hashPassword(pw) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -46,10 +48,10 @@ function cookies(req) {
 }
 export function setSession(res, user) {
   const token = sign({ u: user.id, v: user.ver || 1, exp: Date.now() + DAYS * 864e5 });
-  res.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${DAYS * 86400}`);
+  res.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; HttpOnly;${SECURE} SameSite=Lax; Max-Age=${DAYS * 86400}`);
 }
 export function clearSession(res) {
-  res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`);
+  res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly;${SECURE} SameSite=Lax; Max-Age=0`);
 }
 export const publicUser = u => ({ id: u.id, name: u.name || u.id, role: u.role, active: u.active !== false, lastLogin: u.lastLogin || null, created: u.created || null });
 
