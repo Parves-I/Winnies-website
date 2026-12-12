@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Winnies Kitchen Costing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mali:wght@500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="shell">
+<header>
+<div class="wrap top">
+<a class="brand" href="#recipes" aria-label="Winnies kitchen costing home"><img id="hdrLogo" alt="Winnies"><span>kitchen costing</span></a>
+<nav aria-label="Sections" id="nav">
+<a href="#recipes" data-v="recipes">Recipes</a>
+<a href="#ingredients" data-v="ingredients">Ingredients</a>
+<a href="#settings" data-v="settings">Cost settings</a>
+<a href="#team" data-v="team" id="teamLink" hidden>Team</a>
+</nav>
+<div class="who"><button class="btn white" id="newBtn" type="button">+ New recipe</button><span id="whoBox"></span></div>
+</div>
+</header>
+<main class="wrap"><div id="note"></div><div id="app"><p class="muted">Warming up the oven…</p></div></main>
+</div>
+<div id="loginBox" hidden></div>
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+<div id="toast" role="status" aria-live="polite"><span id="tmsg"></span><button id="tundo" type="button" hidden>Undo</button></div>
+<script src="/assets.js"></script>
+<script src="/assets2.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
