@@ -273,8 +273,14 @@ const pkRate=k=>num(k.packQty)>0?num(k.price)/num(k.packQty):0;
 function packOf(list){let s=0;const miss=[],rows=[];for(const p of list||[]){const k=PM[p.packId];if(!k){if((p.name||'').trim())miss.push(p.name);rows.push({...p,k:null,c:0});continue}const c=num(p.qty)*pkRate(k);s+=c;rows.push({...p,k,c})}return {s,miss,rows}}
 function ohSum(st=S){return st.heads.reduce((s,h)=>s+num(h.p),0)}
 function up(v,st=S){const r=num(st.roundTo)||1;return Math.ceil(v/r-1e-9)*r}
-function cost(r,st=S){
- const y=Math.max(num(r.yield),1),lines=[],warn=[];
+// Weight recipes: yield is the finished batch weight in grams, sold in one or more sizes (e.g. 500 / 1000 / 1500 g).
+const isW=r=>!!r&&r.yieldType==='weight';
+function sizesOf(r){const raw=Array.isArray(r.sizes)?r.sizes.join(','):String(r.sizes||'');const s=[...new Set(raw.split(/[\s,;\/]+/).map(num).filter(x=>x>0))].sort((a,b)=>a-b);return s.length?s:[Math.max(num(r.yield),1)]}
+const wfmt=g=>g>=1000?+(g/1000).toFixed(3)+' kg':+(+g).toFixed(1)+' g';
+const unitLabel=(r,size)=>isW(r)?wfmt(size??sizesOf(r)[0])+((r.unitName||'').trim()?' '+r.unitName.trim():''):(r.unitName||'pc');
+function cost(r,st=S,size){
+ const W=isW(r),sz=W?(num(size)>0?num(size):sizesOf(r)[0]):0;
+ const y=W?Math.max(num(r.yield),1)/sz:Math.max(num(r.yield),1),lines=[],warn=[];
  for(const it of r.items||[]){
   const ing=IM[it.ingId];let c=0,flag='';
   if(!ing){flag='Not in list';warn.push(`“${it.name||'Unnamed'}” isn’t in your ingredient list yet.`)}
@@ -306,8 +312,10 @@ function cost(r,st=S){
   D:{share:shareD,raw:rawD,heads:headsD,oh:ohD,total:totalD,pack:packD},T:{share:shareT,raw:rawT,heads:headsT,oh:ohT,total:totalT,pack:packC},
   share:shareT,heads:headsT,oh:ohT,total:totalT,
   ch:{dine:{price:dine,net:dine,cost:totalD,profit:dine-totalD},take:{price:take,net:take,cost:totalT,profit:take-totalT},b2b:{price:b2b,net:b2b,cost:costB,profit:b2bP,tiers},sw:{price:sw,net:swNet,cost:totalT,profit:swP,comm:swC}},
-  foodPct:dine>0?food/dine*100:NaN};
+  foodPct:dine>0?food/dine*100:NaN,W,size:sz,uLabel:unitLabel(r,sz)};
 }
+const sizeTxt=r=>Array.isArray(r.sizes)?r.sizes.join(', '):String(r.sizes||'');
+const cardSize={};
 
 /* ---------- storage adapters ---------- */
 async function api(path,body){
@@ -453,19 +461,25 @@ function vRec(){
  <section class="panel"><div class="ph"><h2>all recipes</h2><input class="search" id="q" type="search" placeholder="Search recipes" value="${esc(q)}" aria-label="Search recipes">${REC.length?'<button class="btn" data-act="menu">Menu card PDF</button>':''}${canWrite?'<button class="btn pri" data-act="new">+ New recipe</button>':''}</div>
  ${REC.length?`<div class="scroll"><table class="stack"><thead><tr>${th('name','Recipe')}<th class="r">Yield</th>${th('unit','Food cost / unit',1)}${th('pct','Food %',1)}${th('dine','Dine-in',1)}${th('take','Takeaway',1)}${th('b2b','B2B',1)}${th('sw','Swiggy',1)}${th('roi','ROI',1)}</tr></thead><tbody>
  ${rows.map(({r,c})=>`<tr class="click ${r.id===sel?'sel':''}" data-open="${esc(r.id)}"><td><button class="rowbtn" data-open="${esc(r.id)}"><img class="ico" src="${iconFor(r)}" alt="">${esc(r.name||'Untitled')}</button> ${r.cat?`<span class="chip">${esc(r.cat)}</span>`:''} ${c.warn.length?`<span class="flag">${c.warn.length} to check</span>`:''}</td>
- <td class="r">${c.y} ${esc(r.unitName||'pcs')}</td><td class="r">${inr(c.food)}</td><td class="r">${pc(c.foodPct)}</td><td class="r"><b>${inr(c.ch.dine.price,0)}</b></td><td class="r"><b>${inr(c.ch.take.price,0)}</b></td><td class="r">${inr(c.ch.b2b.price,0)}</td><td class="r">${inr(c.ch.sw.price,0)}</td><td class="r">${pc(c.ch.dine.profit/c.D.total*100)}</td></tr>`).join('')||`<tr><td colspan="9" class="empty">Nothing called “${esc(q)}” yet.</td></tr>`}
+ <td class="r">${c.W?`${esc(wfmt(num(r.yield)))}<br><small class="muted">priced per ${esc(wfmt(c.size))}</small>`:`${c.y} ${esc(r.unitName||'pcs')}`}</td><td class="r">${inr(c.food)}</td><td class="r">${pc(c.foodPct)}</td><td class="r"><b>${inr(c.ch.dine.price,0)}</b></td><td class="r"><b>${inr(c.ch.take.price,0)}</b></td><td class="r">${inr(c.ch.b2b.price,0)}</td><td class="r">${inr(c.ch.sw.price,0)}</td><td class="r">${pc(c.ch.dine.profit/c.D.total*100)}</td></tr>`).join('')||`<tr><td colspan="9" class="empty">Nothing called “${esc(q)}” yet.</td></tr>`}
  </tbody></table></div>`:`<div class="empty"><img class="ico" src="${IMG.arm}" alt=""><b>No recipes yet</b>What are we baking first? Add your ingredient prices, then paste in a recipe.</div>`}
  </section>${sel?vCard(REC.find(r=>r.id===sel)):''}`;
 }
+function sizeTable(r,c){
+ if(!c.W)return '';
+ const rows=sizesOf(r).map(z=>{const x=cost(r,S,z),on=z===c.size;return `<tr class="click ${on?'sel':''}" data-size="${esc(r.id)}|${z}"><td><button class="rowbtn" data-size="${esc(r.id)}|${z}"><b>${esc(wfmt(z))}</b>${on?' <span class="chip">shown below</span>':''}</button></td><td class="r">${esc(+x.y.toFixed(2))}</td><td class="r">${inr(x.food)}</td><td class="r"><b>${isFinite(x.raw)?inr(x.ch.dine.price,0):'–'}</b></td><td class="r"><b>${isFinite(x.raw)?inr(x.ch.take.price,0):'–'}</b></td><td class="r">${isFinite(x.raw)?inr(x.ch.b2b.price,0):'–'}</td><td class="r">${isFinite(x.raw)?inr(x.ch.sw.price,0):'–'}</td></tr>`}).join('');
+ return `<h3>prices by size</h3><p class="hint" style="margin:-4px 0 8px">From a ${esc(wfmt(num(r.yield)))} batch. Tap a size to see its full costing below.</p><div class="scroll" style="margin-bottom:14px"><table class="stack"><thead><tr><th>Size</th><th class="r">Per batch</th><th class="r">Food cost</th><th class="r">Dine-in</th><th class="r">Takeaway</th><th class="r">B2B</th><th class="r">Swiggy</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
 function vCard(r){
- const c=cost(r),u=esc(r.unitName||'pc');
+ const c=cost(r,S,cardSize[r.id]),u=esc(c.uLabel);
  const tag=(k,t,how,main)=>{const x=c.ch[k];return `<div class="tag ${main?'main':''}"><span>${t}</span><div class="p">${inr(x.price,0)}</div><div class="how">${how}</div>
   <dl><div><dt>Profit</dt><dd class="${x.profit<0?'neg':''}">${inr(x.profit)}</dd></div><div><dt>Margin</dt><dd>${pc(x.profit/x.net*100)}</dd></div><div><dt>ROI</dt><dd class="${x.profit<0?'neg':''}">${pc(x.profit/x.cost*100)}</dd></div></dl>${x.tiers&&x.tiers.length?`<div class="tiers"><b>Bulk orders</b>${x.tiers.map(t=>`<div><span>${t.min}+ pcs · ${pc(t.pct)} off</span><span><b>${inr(t.price,0)}</b> <em class="${t.profit<0?'neg':''}">${t.profit<0?'loss ':'+'}${inr(Math.abs(t.profit))}</em></span></div>`).join('')}</div>`:''}</div>`};
  const secs=[...new Set(c.lines.map(l=>l.section||'Main'))];
  return `<section class="panel card" id="card"><div class="chead"><img class="ico" src="${iconFor(r)}" alt=""><div><h2>${esc(r.name||'Untitled')}</h2>
-  <div class="meta">${c.y} ${u} per batch${r.portion?' · '+esc(r.portion)+' each':''}${r.cat?' · '+esc(r.cat):''}</div></div>
+  <div class="meta">${c.W?`${esc(wfmt(num(r.yield)))} batch · sold as ${esc(sizesOf(r).map(wfmt).join(', '))}`:`${c.y} ${u} per batch`}${r.portion?' · '+esc(r.portion)+' each':''}${r.cat?' · '+esc(r.cat):''}</div></div>
   <div class="acts">${canWrite?`<button class="btn sm pri" data-edit="${esc(r.id)}">Edit recipe</button><button class="btn sm" data-dup="${esc(r.id)}">Duplicate</button>`:''}<button class="btn sm" data-menu1="${esc(r.id)}">Menu card</button><button class="btn sm" data-csv="${esc(r.id)}">${MODE==='api'||dl?'Download CSV':'Copy CSV'}</button>${canWrite?`<button class="btn sm ghost danger" data-delrec="${esc(r.id)}">Delete</button>`:''}</div></div>
  ${c.warn.length?`<ul class="warns">${c.warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:''}
+ ${sizeTable(r,c)}${c.W?`<h3>${esc(wfmt(c.size))} pricing</h3>`:''}
  ${isFinite(c.raw)?`<div class="tags">${tag('dine','Dine-in · served at the table',`${c.packD?'Food + serving items':'Food cost'} ÷ ${pc(c.D.share)} share, no packaging`,1)}${tag('take','Takeaway · counter parcel',`${c.actualT?'Food + packing items':'Food cost + '+pc(S.heads.filter(h=>/packag/i.test(h.n||'')).reduce((a,h)=>a+num(h.p),0))+' packaging'} ÷ ${pc(c.T.share)} share`)}${tag('b2b','B2B · cafés & bulk',`Cost without ${S.heads.filter(h=>h.x).map(h=>esc(h.n.toLowerCase())).join(' & ')||'any exclusions'} + ${pc(num(S.b2bProfit))} profit`)}${tag('sw',`Swiggy · ${pc(num(S.swiggy))} commission`,`Takeaway ÷ ${(1-num(S.swiggy)/100).toFixed(2)}; you net ${inr(c.ch.sw.net)}`)}</div>`:`<div class="warns">Overheads and profit add up to 100% or more, so no price can be set. Lower them in <a href="#settings">Cost settings</a>.</div>`}
  <div class="cols"><div><h3>Food cost: ${inr(c.food)} per ${u}</h3><div class="scroll"><table class="stack"><thead><tr><th>Ingredient</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Batch</th><th class="r">Per ${u}</th><th>Share</th></tr></thead><tbody>
  ${secs.map(s=>(secs.length>1?`<tr><td colspan="6" style="font-family:Mali;font-weight:700;color:var(--accent);padding-top:14px">${esc(s.toLowerCase())}</td></tr>`:'')+c.lines.filter(l=>(l.section||'Main')===s).map(l=>`<tr><td>${esc(l.ing?.name||l.name)} ${l.flag?`<span class="flag ${l.flag==='No price'?'':'bad'}">${esc(l.flag)}</span>`:''}</td><td class="r">${esc(+num(l.qty).toFixed(2))} ${esc(l.unit)}</td><td class="r muted">${l.ing?esc(inr(num(l.ing.price)))+' / '+esc(+num(l.ing.packQty).toFixed(3))+' '+esc(l.ing.packUnit):'–'}</td><td class="r">${inr(l.c)}</td><td class="r">${inr(l.c/c.y)}</td><td><div class="bar" title="${pc(c.batch?l.c/c.batch*100:0)}"><i style="width:${c.batch?(l.c/c.batch*100).toFixed(1):0}%"></i></div></td></tr>`).join('')).join('')}
@@ -538,8 +552,11 @@ function vEdit(){
  <div class="impbar"><button class="btn pri" type="button" data-act="parse">Read recipe</button><label class="btn">Upload .txt<input type="file" id="file" accept=".txt,.md,.csv,text/plain" hidden></label><span class="hint" id="impMsg">${esc(impMsg)}</span></div></details>
  <div class="fields"><label class="f">Recipe name<input class="in" data-d="name" value="${esc(d.name)}" placeholder="e.g. Bueno cookie"></label>
  <label class="f">Category<input class="in" data-d="cat" value="${esc(d.cat)}" list="cats" placeholder="Cookies"></label>
- <label class="f">Yield per batch<input class="in num" data-d="yield" inputmode="numeric" value="${esc(d.yield)}"></label>
- <label class="f">Unit name<input class="in" data-d="unitName" value="${esc(d.unitName)}" placeholder="cookie"></label>
+ <label class="f">Measure yield by<select class="in" data-d="yieldType"><option value="pcs" ${isW(d)?'':'selected'}>Pieces (count)</option><option value="weight" ${isW(d)?'selected':''}>Weight (grams)</option></select></label>
+ ${isW(d)?`<label class="f">Batch weight (g)<input class="in num" data-d="yield" inputmode="decimal" value="${esc(d.yield)}" placeholder="1500"><span class="hint" style="font-weight:400">Finished weight of the whole batch</span></label>
+ <label class="f">Sale sizes (g)<input class="in" data-d="sizes" value="${esc(sizeTxt(d))}" placeholder="500, 1000, 1500"><span class="hint" style="font-weight:400">Separate with commas. Each size is priced on its own.</span></label>
+ <label class="f">Unit name<input class="in" data-d="unitName" value="${esc(d.unitName)}" placeholder="cake"></label>`:`<label class="f">Yield per batch<input class="in num" data-d="yield" inputmode="numeric" value="${esc(d.yield)}"></label>
+ <label class="f">Unit name<input class="in" data-d="unitName" value="${esc(d.unitName)}" placeholder="cookie"></label>`}
  <label class="f" style="grid-column:1/-1">Portion / notes<input class="in" data-d="portion" value="${esc(d.portion)}" placeholder="90 g dough + 10 g filling"></label></div>
  <datalist id="cats">${[...new Set(['Cookies','Brownies','Cinnamon rolls','Coffee','Desserts',...REC.map(r=>r.cat).filter(Boolean)])].map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
  <datalist id="ings">${ING.map(i=>`<option value="${esc(i.name)}">`).join('')}</datalist>
@@ -571,15 +588,17 @@ function edCosts(){
   const f=tr.querySelector('.cellflag');const it=draft.items[i];
   if(!l.ing&&it.name.trim()){const sug=match(it.name);f.innerHTML=` <span class="flag bad">Not in list</span> ${sug?`<button class="btn sm" type="button" data-use="${i}">Use ${esc(sug.name)}</button>`:''} <button class="btn sm" type="button" data-addfrom="${i}">Add to list</button>`}
   else f.innerHTML=l.flag?` <span class="flag">${esc(l.flag)}</span>`:''});
- const u=esc(draft.unitName||'unit');
+ const u=esc(isW(draft)?c.uLabel:(draft.unitName||'unit'));
+ const bySize=isW(draft)?`<p style="margin:14px 0 4px;opacity:.8">By size (dine-in · takeaway)</p>${sizesOf(draft).map(z=>{const x=cost(draft,S,z);return `<div class="row"><span>${esc(wfmt(z))}</span><b>${isFinite(x.raw)?inr(x.ch.dine.price,0)+' · '+inr(x.ch.take.price,0):'–'}</b></div>`}).join('')}`:'';
  $('#rail').innerHTML=`<div class="row"><span>Ingredients / batch</span><b>${inr(c.batch)}</b></div><div class="row"><span>Food cost / ${u} (+${pc(num(S.buffer))})</span><b>${inr(c.food)}</b></div><div class="row"><span>Full cost / ${u}</span><b>${isFinite(c.total)?inr(c.total):'–'}</b></div>
  <p style="margin:14px 0 0;opacity:.8">Dine-in rate</p><div class="big">${isFinite(c.raw)?inr(c.ch.dine.price,0):'–'}</div>
  <div class="row"><span>Takeaway (${inr(c.packC||0)} pack)</span><b>${isFinite(c.raw)?inr(c.ch.take.price,0):'–'}</b></div>
  <div class="row"><span>B2B</span><b>${isFinite(c.raw)?inr(c.ch.b2b.price,0):'–'}</b></div><div class="row"><span>Swiggy</span><b>${isFinite(c.raw)?inr(c.ch.sw.price,0):'–'}</b></div><div class="row"><span>ROI (dine-in)</span><b>${isFinite(c.raw)&&c.total?pc(c.ch.dine.profit/c.D.total*100):'–'}</b></div>
+ ${bySize}
  ${c.warn.length?`<p style="margin:10px 0 0;color:#f6c6ca;font-size:14px">${c.warn.length} item${c.warn.length>1?'s':''} to check before the price is final.</p>`:''}`;
 }
 function openEdit(r){
- draft=r?{...structuredClone(r),items:(r.items||[]).map(it=>({...it,name:IM[it.ingId]?.name||it.name||''})),sop:[...(r.sop||[])]}:{id:'',name:'',cat:'',yield:40,unitName:'cookie',portion:'',items:[],sop:[],notes:''};
+ draft=r?{...structuredClone(r),items:(r.items||[]).map(it=>({...it,name:IM[it.ingId]?.name||it.name||''})),sop:[...(r.sop||[])]}:{id:'',name:'',cat:'',yieldType:'pcs',yield:40,unitName:'cookie',sizes:'',portion:'',items:[],sop:[],notes:''};
  const pk=structuredClone(draft.pack||{});for(const k of ['dine','b2c','bulk'])pk[k]=(pk[k]||[]).map(it=>({...it,name:PM[it.packId]?.name||it.name||''}));draft.pack={b2bMode:pk.b2bMode||'same',bulkPer:pk.bulkPer||12,dine:pk.dine,b2c:pk.b2c,bulk:pk.bulk};
  impMsg='';view='edit';document.querySelectorAll('nav a').forEach(a=>a.removeAttribute('aria-current'));render();window.scrollTo(0,0);
 }
@@ -589,7 +608,7 @@ async function saveDraft(){
  const id=d.id||newId('rec');
  const pl=l=>(l||[]).filter(x=>(x.name||'').trim()).map(x=>{const ex=PKG.find(k=>norm(k.name)===norm(x.name));return {packId:ex?ex.id:'',name:x.name.trim(),qty:num(x.qty)||1}});
  const pack={dine:pl(d.pack.dine),b2c:pl(d.pack.b2c),b2bMode:d.pack.b2bMode,bulk:pl(d.pack.bulk),bulkPer:Math.max(1,Math.round(num(d.pack.bulkPer))||1)};
- const ok=await put('recipes',id,{pack,name:d.name.trim(),cat:(d.cat||'').trim(),yield:Math.max(1,Math.round(num(d.yield))||1),unitName:(d.unitName||'').trim()||'pc',portion:(d.portion||'').trim(),items,sop:d.sop.map(s=>s.trim()).filter(Boolean),notes:(d.notes||'').trim(),updated:new Date().toISOString()});
+ const ok=await put('recipes',id,{pack,name:d.name.trim(),cat:(d.cat||'').trim(),...(isW(d)?{yieldType:'weight',yield:Math.max(1,num(d.yield)),sizes:sizesOf(d)}:{yieldType:'pcs',yield:Math.max(1,Math.round(num(d.yield))||1)}),unitName:(d.unitName||'').trim()||(isW(d)?'':'pc'),portion:(d.portion||'').trim(),items,sop:d.sop.map(s=>s.trim()).filter(Boolean),notes:(d.notes||'').trim(),updated:new Date().toISOString()});
  if(MODE==='api'&&!ok)return;
  sel=id;draft=null;location.hash='#recipes';setView('recipes');toast('Saved! Fresh out of the oven.');
  setTimeout(()=>document.getElementById('card')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'}),60);
@@ -602,7 +621,7 @@ function applyParse(text){
  impMsg=`Found ${p.items.length} ingredients and ${p.sop.length} SOP steps${un?`; ${un} not on your list yet (marked below)`:''}. Check the quantities, then save.`;render();
 }
 function csv(r){const c=cost(r),q=v=>`"${String(v).replace(/"/g,'""')}"`;
- const L=[['Recipe',r.name],['Yield',c.y+' '+(r.unitName||'pc')],[],['Part','Ingredient','Qty','Unit','Batch cost','Per unit'],...c.lines.map(l=>[l.section,l.ing?.name||l.name,l.qty,l.unit,l.c.toFixed(2),(l.c/c.y).toFixed(2)]),[],['Ingredient total','','','',c.batch.toFixed(2),c.unit.toFixed(2)],['Food cost incl. buffer','','','',(c.food*c.y).toFixed(2),c.food.toFixed(2)],['Full cost per unit, dine-in','','','','',c.D.total.toFixed(2)],['Takeaway packaging per unit','','','','',(c.actualT?c.packC:0).toFixed(2)],['Full cost per unit, takeaway','','','','',c.T.total.toFixed(2)],[],['Channel','Price','Net received','Cost','Profit','ROI %'],
+ const L=[['Recipe',r.name],['Yield',c.W?wfmt(num(r.yield))+' batch, costed per '+c.uLabel+' ('+(+c.y.toFixed(3))+' per batch)':c.y+' '+(r.unitName||'pc')],...(c.W?[['Size','Food cost','Dine-in','Takeaway','B2B','Swiggy'],...sizesOf(r).map(z=>{const x=cost(r,S,z);return [wfmt(z),x.food.toFixed(2),x.ch.dine.price,x.ch.take.price,x.ch.b2b.price,x.ch.sw.price]})]:[]),[],['Part','Ingredient','Qty','Unit','Batch cost','Per unit'],...c.lines.map(l=>[l.section,l.ing?.name||l.name,l.qty,l.unit,l.c.toFixed(2),(l.c/c.y).toFixed(2)]),[],['Ingredient total','','','',c.batch.toFixed(2),c.unit.toFixed(2)],['Food cost incl. buffer','','','',(c.food*c.y).toFixed(2),c.food.toFixed(2)],['Full cost per unit, dine-in','','','','',c.D.total.toFixed(2)],['Takeaway packaging per unit','','','','',(c.actualT?c.packC:0).toFixed(2)],['Full cost per unit, takeaway','','','','',c.T.total.toFixed(2)],[],['Channel','Price','Net received','Cost','Profit','ROI %'],
  ...[['Dine-in','dine'],['Takeaway','take'],['B2B','b2b'],['Swiggy','sw']].map(([n,k])=>{const x=c.ch[k];return [n,x.price,x.net.toFixed(2),x.cost.toFixed(2),x.profit.toFixed(2),(x.profit/x.cost*100).toFixed(1)]}),[],['SOP'],...(r.sop||[]).map((s,i)=>[i+1,s])];
  return L.map(r=>r.map(q).join(',')).join('\n');
 }
@@ -637,7 +656,7 @@ function menuDialog(only){
  });
 }
 function menuRows(type,recs){
- const groups={};for(const r of recs){const k=(r.cat||'Others').trim()||'Others';(groups[k]=groups[k]||[]).push({r,c:cost(r)})}
+ const groups={};for(const r of recs){const k=(r.cat||'Others').trim()||'Others';const g=(groups[k]=groups[k]||[]);if(isW(r))for(const z of sizesOf(r))g.push({r:{...r,name:`${r.name||''} (${wfmt(z)})`},c:cost(r,S,z)});else g.push({r,c:cost(r)})}
  const out=[];for(const [cat,list] of Object.entries(groups).sort((a,b)=>a[0].localeCompare(b[0]))){out.push({cat});for(const x of list.sort((a,b)=>(a.r.name||'').localeCompare(b.r.name||'')))out.push(x)}
  return out;
 }
@@ -650,7 +669,7 @@ function menuPage(type,rows,pg,pages,note){
  const body=rows.map(x=>{
   if(x.cat)return type==='b2c'?`<div style="display:flex;align-items:center;gap:12px;margin:22px 0 8px"><img src="${iconFor({cat:x.cat})}" style="width:34px;height:34px;object-fit:contain"><div style="font:700 26px Mali,cursive;color:${B}">${esc(x.cat.toLowerCase())}</div><div style="flex:1;height:2px;background:${L}"></div></div>`
    :`<tr><td colspan="${type==='b2b'?2+tiers.length:5}" style="padding:18px 10px 6px;font:700 20px Mali,cursive;color:${B}">${esc(x.cat.toLowerCase())}</td></tr>`;
-  const r=x.r,c=x.c,u=esc(r.unitName||'pc');
+  const r=x.r,c=x.c,u=esc(c.uLabel);
   if(type==='b2c')return `<div style="display:flex;align-items:baseline;gap:10px;padding:9px 0"><div style="min-width:0"><div style="font:600 19px Outfit,sans-serif;color:${C}">${esc(r.name)}</div>${r.portion?`<div style="font:400 13.5px Outfit,sans-serif;color:${M};margin-top:2px">${esc(r.portion)}</div>`:''}</div><div style="flex:1;border-bottom:2px dotted ${L};transform:translateY(-6px)"></div><div style="display:flex;gap:18px;text-align:right;white-space:nowrap"><div><div style="font:700 24px Mali,cursive;color:${B}">${money(c.ch.dine.price)}</div><div style="font:400 12px Outfit,sans-serif;color:${M}">dine-in</div></div><div><div style="font:700 24px Mali,cursive;color:${C}">${money(c.ch.take.price)}</div><div style="font:400 12px Outfit,sans-serif;color:${M}">takeaway</div></div></div></div>`;
   const td=`style="padding:10px;border-bottom:1px solid ${L};text-align:right;font:600 16px Outfit,sans-serif;color:${C};white-space:nowrap"`;
   const name=`<td style="padding:10px;border-bottom:1px solid ${L};font:600 16px Outfit,sans-serif;color:${C}">${esc(r.name)}<div style="font:400 12.5px Outfit,sans-serif;color:${M}">per ${u}${r.portion?' · '+esc(r.portion):''}</div></td>`;
@@ -1196,8 +1215,9 @@ async function startApi(){
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
- const t=e.target.closest('button,[data-open],[data-openind],[data-openoff],[data-openlic],th[data-sort]');if(!t||t.closest('#loginBox'))return;const ds=t.dataset;
+ const t=e.target.closest('button,[data-size],[data-open],[data-openind],[data-openoff],[data-openlic],th[data-sort]');if(!t||t.closest('#loginBox'))return;const ds=t.dataset;
  if(ds.sort){sortD=sortK===ds.sort?-sortD:1;sortK=ds.sort;render();return}
+ if(ds.size){const i=ds.size.lastIndexOf('|');cardSize[ds.size.slice(0,i)]=+ds.size.slice(i+1);render();return}
  if(ds.open&&!ds.edit){sel=ds.open;render();document.getElementById('card')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});return}
  if(ds.act==='account'){account();return}
  if(t.id==='newBtn'||ds.act==='new'){if(!canWrite){toast('You can look, but not change things here.');return}openEdit(null);return}
@@ -1316,7 +1336,7 @@ document.addEventListener('input',e=>{const t=e.target,ds=t.dataset;
  if(view==='settings'&&sDraft){if(ds.s){sDirty=true;sDraft[ds.s]=t.value}else if(ds.b!=null){sDirty=true;sDraft.bulk[+ds.b][ds.k]=t.value;return}else if(ds.h!=null){sDirty=true;sDraft.heads[+ds.h][ds.k]=ds.k==='x'?t.checked:t.value}else return;
   if(t.type!=='checkbox'&&ds.k!=='n'&&ds.k!=='c'){const share=100-ohSum(sDraft)-num(sDraft.profit);document.querySelector('.share').textContent=pc(share)}return}
  if(!draft)return;
- if(ds.d){draft[ds.d]=t.value;if(ds.d==='yield'||ds.d==='unitName')edCosts();return}
+ if(ds.d){draft[ds.d]=t.value;if(ds.d==='yieldType'){const w=t.value==='weight';if(w?num(draft.yield)<100:num(draft.yield)>=100)draft.yield='';if(w&&draft.unitName==='cookie')draft.unitName='';render();return}if(ds.d==='yield'||ds.d==='unitName'||ds.d==='sizes')edCosts();return}
  if(ds.i){const i=+t.closest('tr').dataset.row;draft.items[i][ds.i]=t.value;edCosts();return}
  if(ds.pk){const [k,i]=t.closest('tr').dataset.pr.split(':');draft.pack[k][+i][ds.pk]=t.value;edCosts();return}
  if(ds.pper!=null){draft.pack.bulkPer=t.value;edCosts();return}
